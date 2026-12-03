@@ -2,19 +2,15 @@ package com.litterboxd.app.data.file;
 
 /**
  * FILE STORAGE HELPER
- * Storage Types Used & Why:
- * 1. Internal Storage (Context.openFileOutput / openFileInput, getFilesDir()): Used for private app data
- *    such as user-selected cat profile photos (secure, sandboxed, inaccessible to other apps).
- * 2. External App-Specific Storage (Context.getExternalFilesDir(null), Environment.MEDIA_MOUNTED check):
- *    Used for exportable files (e.g., CSV vet reports) that users may want to share or access externally,
- *    while still scoped to the app package and cleaned up on app uninstall.
+ * Photos (cat profile photos, the owner's avatar and diary photos) are kept in internal storage
+ * (Context.openFileOutput, getFilesDir()): private to the app, unreadable by other apps, and
+ * removed when the app is uninstalled.
  */
 
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.net.Uri;
-import android.os.Environment;
 import android.widget.ImageView;
 
 import com.litterboxd.app.R;
@@ -24,7 +20,6 @@ import com.litterboxd.app.util.AppExecutors;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
-import java.io.FileWriter;
 import java.io.IOException;
 
 public class FileStorageHelper {
@@ -153,36 +148,6 @@ public class FileStorageHelper {
             String name = file.getName();
             if (name.startsWith(CAT_PHOTO_PREFIX) || name.startsWith(OWNER_AVATAR_PREFIX)
                     || name.startsWith(DIARY_PHOTO_PREFIX)) file.delete();
-        }
-    }
-
-    /**
-     * Exports content (e.g., health logs CSV vet report) to external app-specific storage.
-     * Verifies that external storage is mounted before writing.
-     *
-     * @param fileName name of the export file (e.g., "vet_report.csv")
-     * @param content  CSV or text content to write
-     * @return Result message or null if successful, or error description if failed.
-     */
-    public String exportCsv(String fileName, String content) {
-        String state = Environment.getExternalStorageState();
-        if (!Environment.MEDIA_MOUNTED.equals(state)) {
-            return "Error: External storage is not mounted (Media not mounted).";
-        }
-
-        File externalDir = context.getExternalFilesDir(null);
-        if (externalDir == null) {
-            return "Error: External files directory is not available.";
-        }
-
-        File exportFile = new File(externalDir, fileName);
-        try (FileWriter writer = new FileWriter(exportFile, false)) {
-            writer.write(content);
-            writer.flush();
-            return null; // Null means success
-        } catch (IOException e) {
-            e.printStackTrace();
-            return "Error writing file: " + e.getMessage();
         }
     }
 }
