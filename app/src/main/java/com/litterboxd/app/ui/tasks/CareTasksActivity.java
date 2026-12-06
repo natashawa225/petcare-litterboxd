@@ -42,6 +42,7 @@ import com.litterboxd.app.ui.home.CatSwitcher;
 import com.litterboxd.app.ui.nav.BottomNavHelper;
 import com.litterboxd.app.util.AppExecutors;
 import com.litterboxd.app.util.DateFormatUtils;
+import com.litterboxd.app.util.FormErrors;
 
 import java.util.ArrayList;
 import java.util.Calendar;
@@ -609,7 +610,7 @@ public class CareTasksActivity extends AppCompatActivity {
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             String name = etName.getText() != null ? etName.getText().toString().trim() : "";
             if (name.isEmpty()) {
-                tilName.setError(getString(R.string.error_task_name_required));
+                FormErrors.show(tilName, getString(R.string.error_task_name_required));
                 return;
             }
             tilName.setError(null);

@@ -30,6 +30,7 @@ import com.litterboxd.app.data.model.Cat;
 import com.litterboxd.app.data.model.DiaryEntry;
 import com.litterboxd.app.util.AppExecutors;
 import com.litterboxd.app.util.DateFormatUtils;
+import com.litterboxd.app.util.FormErrors;
 
 import java.util.ArrayList;
 import java.util.Calendar;
@@ -294,7 +295,7 @@ public class DiaryEntryEditActivity extends AppCompatActivity {
     private void save() {
         String title = etTitle.getText() != null ? etTitle.getText().toString().trim() : "";
         if (title.isEmpty()) {
-            tilTitle.setError(getString(R.string.error_diary_title_required));
+            FormErrors.show(tilTitle, getString(R.string.error_diary_title_required));
             etTitle.requestFocus();
             return;
         }

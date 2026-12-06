@@ -183,10 +183,10 @@ public class WeightChartView extends View {
         setVisibility(displayedPoints.size() >= 2 ? VISIBLE : GONE);
         if (displayedPoints.size() >= 2) {
             WeightLog newest = displayedPoints.get(displayedPoints.size() - 1);
-            setContentDescription(getContext().getString(R.string.cd_reading_card,
-                    "Weight chart",
+            setContentDescription(getResources().getQuantityString(R.plurals.cd_weight_chart,
+                    displayedPoints.size(),
                     String.format(Locale.getDefault(), "%.1f kg", newest.getWeight()),
-                    String.valueOf(displayedPoints.size())));
+                    displayedPoints.size()));
         }
         invalidate();
     }

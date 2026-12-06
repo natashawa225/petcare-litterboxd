@@ -11,6 +11,7 @@ import com.google.android.material.textfield.TextInputLayout;
 import com.litterboxd.app.R;
 import com.litterboxd.app.data.session.AppPrefs;
 import com.litterboxd.app.util.Validators;
+import com.litterboxd.app.util.FormErrors;
 
 public class OwnerNameActivity extends AppCompatActivity {
 
@@ -38,7 +39,7 @@ public class OwnerNameActivity extends AppCompatActivity {
         btnContinue.setOnClickListener(v -> {
             String name = etOwnerName.getText() != null ? etOwnerName.getText().toString().trim() : "";
             if (!Validators.isValidOwnerName(name)) {
-                tilOwnerName.setError(getString(R.string.error_field_required));
+                FormErrors.show(tilOwnerName, getString(R.string.error_field_required));
                 return;
             }
             tilOwnerName.setError(null);

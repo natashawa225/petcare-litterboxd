@@ -18,6 +18,8 @@ public class AppPrefs {
     private static final String KEY_TODAY_LIST_REMINDER_MINUTE = "today_list_reminder_minute";
     private static final String KEY_REMINDER_SLOT_PREFIX = "reminder_slot_posted_";
     private static final String KEY_RECAP_PERIOD = "recap_period_days";
+    private static final String KEY_SAMPLE_CAT_IDS = "sample_cat_ids";
+    private static final String KEY_SAMPLE_SEEDED_ON = "sample_seeded_on";
 
     /** Owner avatar values: "bundled:<drawable name>", "file:<private file name>", or none. */
     public static final String AVATAR_BUNDLED_PREFIX = "bundled:";
@@ -170,6 +172,45 @@ public class AppPrefs {
             if (day.equals(existing)) return false;
             return prefs.edit().putString(key, day).commit();
         }
+    }
+
+    /** Ids of the cats "Load sample cats" added, so a refresh only ever replaces those. */
+    public java.util.Set<Long> getSampleCatIds() {
+        java.util.Set<Long> ids = new java.util.HashSet<>();
+        String raw = prefs.getString(KEY_SAMPLE_CAT_IDS, "");
+        if (raw == null) return ids;
+        for (String part : raw.split(",")) {
+            try {
+                if (!part.trim().isEmpty()) ids.add(Long.parseLong(part.trim()));
+            } catch (NumberFormatException ignored) {
+                // skip a damaged entry
+            }
+        }
+        return ids;
+    }
+
+    /** ISO date (yyyy-MM-dd) the sample cats' history was last dated from, or "" if unknown. */
+    public String getSampleSeededOn() {
+        return prefs.getString(KEY_SAMPLE_SEEDED_ON, "");
+    }
+
+    /** Records which cats are samples and the day their history was dated from. */
+    public void setSampleCats(java.util.Set<Long> ids, String seededOn) {
+        java.util.Set<String> parts = new java.util.HashSet<>();
+        for (Long id : ids) parts.add(String.valueOf(id));
+        prefs.edit()
+                .putString(KEY_SAMPLE_CAT_IDS, joinIds(parts))
+                .putString(KEY_SAMPLE_SEEDED_ON, seededOn)
+                .apply();
+    }
+
+    /** Drops the per-cat settings of a cat that no longer exists. */
+    public void forgetCat(long catId) {
+        prefs.edit()
+                .remove(KEY_DISMISSED_ALERTS_PREFIX + catId)
+                .remove(KEY_CARE_TASKS_SEEDED_PREFIX + catId)
+                .remove(KEY_CARE_TASKS_PREPARED_PREFIX + catId)
+                .apply();
     }
 
     public void clear() {

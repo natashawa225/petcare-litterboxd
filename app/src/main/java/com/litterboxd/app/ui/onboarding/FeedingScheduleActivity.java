@@ -3,6 +3,10 @@ package com.litterboxd.app.ui.onboarding;
 import android.app.TimePickerDialog;
 import android.content.Intent;
 import android.os.Bundle;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
+import android.text.method.LinkMovementMethod;
+import android.text.style.URLSpan;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.widget.AdapterView;
@@ -14,20 +18,27 @@ import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.view.ViewCompat;
 
+import com.google.android.material.bottomsheet.BottomSheetDialog;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.textfield.TextInputEditText;
 import com.google.android.material.textfield.TextInputLayout;
 import com.litterboxd.app.R;
 import com.litterboxd.app.data.CareTaskSetup;
+import com.litterboxd.app.data.dao.CatDao;
 import com.litterboxd.app.data.dao.FeedingScheduleDao;
 import com.litterboxd.app.data.db.LitterboxdDbHelper;
+import com.litterboxd.app.data.model.Cat;
 import com.litterboxd.app.data.model.FeedingMeal;
 import com.litterboxd.app.data.session.AppPrefs;
 import com.litterboxd.app.ui.home.HomeActivity;
+import com.litterboxd.app.util.AgeUtils;
 import com.litterboxd.app.util.AppExecutors;
 import com.litterboxd.app.util.DateFormatUtils;
+import com.litterboxd.app.util.FeedingGuidance;
 import com.litterboxd.app.util.Validators;
+import com.litterboxd.app.util.FormErrors;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -52,6 +63,11 @@ public class FeedingScheduleActivity extends AppCompatActivity {
     private AppPrefs appPrefs;
     private FeedingScheduleDao feedingScheduleDao;
     private final List<MealRowView> mealRowViews = new ArrayList<>();
+    private LinearLayout layoutMealNote;
+    private TextView tvMealNote;
+    /** The cat's age in months for the meal-count note; -1 until loaded (or if unknown). */
+    private int catAgeMonths = -1;
+    private BottomSheetDialog tipsDialog;
 
     private static class MealRowView {
         TextInputEditText etLabel;
@@ -67,6 +83,9 @@ public class FeedingScheduleActivity extends AppCompatActivity {
     private static final String STATE_HOURS = "meal_hours";
     private static final String STATE_MINUTES = "meal_minutes";
     private static final String STATE_PORTIONS = "meal_portions";
+    private static final String STATE_TIPS_OPEN = "feeding_tips_open";
+    /** Meal counts offered. Above the usual range only shows a note; nothing is blocked. */
+    private static final int MAX_MEALS_PER_DAY = 6;
 
     // Row values to re-apply the next time the rows are rebuilt (after rotation or a meal-count change).
     private String[] pendingLabels, pendingPortions;
@@ -95,7 +114,8 @@ public class FeedingScheduleActivity extends AppCompatActivity {
             pendingPortions = savedInstanceState.getStringArray(STATE_PORTIONS);
         }
 
-        Integer[] mealCounts = {1, 2, 3, 4};
+        Integer[] mealCounts = new Integer[MAX_MEALS_PER_DAY];
+        for (int i = 0; i < mealCounts.length; i++) mealCounts[i] = i + 1;
         ArrayAdapter<Integer> adapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, mealCounts);
         adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         spinnerMealsPerDay.setAdapter(adapter);
@@ -106,11 +126,19 @@ public class FeedingScheduleActivity extends AppCompatActivity {
             public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
                 int count = (Integer) spinnerMealsPerDay.getSelectedItem();
                 buildMealRows(count);
+                updateMealNote();
             }
 
             @Override
             public void onNothingSelected(AdapterView<?> parent) {}
         });
+
+        layoutMealNote = findViewById(R.id.layoutMealNote);
+        tvMealNote = findViewById(R.id.tvMealNote);
+        findViewById(R.id.btnFeedingTips).setOnClickListener(v -> showFeedingTips());
+        if (savedInstanceState != null && savedInstanceState.getBoolean(STATE_TIPS_OPEN)) {
+            showFeedingTips();
+        }
 
         btnSaveSchedule.setOnClickListener(v -> saveScheduleAndFinish());
         btnSkipSchedule.setOnClickListener(v -> finishOnboarding());
@@ -120,6 +148,98 @@ public class FeedingScheduleActivity extends AppCompatActivity {
             btnSkipSchedule.setVisibility(View.GONE);
             if (savedInstanceState == null) loadExistingMeals();
         }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        loadCatAge(); // again on return, in case the cat's age was edited meanwhile
+    }
+
+    /** Reads the cat's age so the meal-count note can match its life stage. */
+    private void loadCatAge() {
+        if (catId == -1L) return;
+        CatDao catDao = new CatDao(LitterboxdDbHelper.getInstance(this));
+        AppExecutors.getInstance().diskIO().execute(() -> {
+            Cat cat = catDao.getCatById(catId);
+            int months = cat == null ? -1
+                    : AgeUtils.ageInMonths(cat.getBirthday(), cat.getApproxAgeYears(), cat.getApproxAgeMonths());
+            AppExecutors.getInstance().mainThread().execute(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                catAgeMonths = months;
+                updateMealNote();
+            });
+        });
+    }
+
+    /** Shows a calm, age-aware note when the meal count is outside the usual range. Never blocks saving. */
+    private void updateMealNote() {
+        Object selected = spinnerMealsPerDay.getSelectedItem();
+        int meals = selected instanceof Integer ? (Integer) selected : 0;
+        int text;
+        switch (FeedingGuidance.noteFor(catAgeMonths, meals)) {
+            case YOUNG_KITTEN_FEW: text = R.string.meal_note_young_kitten_few; break;
+            case YOUNG_KITTEN_MANY: text = R.string.meal_note_young_kitten_many; break;
+            case OLDER_KITTEN_MANY: text = R.string.meal_note_older_kitten_many; break;
+            case ADULT_MANY: text = R.string.meal_note_adult_many; break;
+            case SENIOR_MANY: text = R.string.meal_note_senior_many; break;
+            default: text = 0;
+        }
+        if (text == 0) {
+            layoutMealNote.setVisibility(View.GONE);
+        } else {
+            tvMealNote.setText(text);
+            layoutMealNote.setVisibility(View.VISIBLE);
+        }
+    }
+
+    /** Optional tips in a bottom sheet, each with links to its sources. */
+    private void showFeedingTips() {
+        if (tipsDialog != null && tipsDialog.isShowing()) return;
+        View sheet = LayoutInflater.from(this).inflate(R.layout.dialog_feeding_tips, null);
+        LinearLayout container = sheet.findViewById(R.id.containerFeedingTips);
+        addTip(container, R.string.feeding_tip_routine_title, R.string.feeding_tip_routine_body,
+                R.string.source_vca, R.string.url_vca_feeding, R.string.source_cornell, R.string.url_cornell_feeding);
+        addTip(container, R.string.feeding_tip_portions_title, R.string.feeding_tip_portions_body,
+                R.string.source_hills, R.string.url_hills_feeding);
+        addTip(container, R.string.feeding_tip_food_title, R.string.feeding_tip_food_body,
+                R.string.source_petsafe, R.string.url_petsafe_feeding);
+        addTip(container, R.string.feeding_tip_vet_title, R.string.feeding_tip_vet_body,
+                R.string.source_vca, R.string.url_vca_feeding, R.string.source_cornell, R.string.url_cornell_feeding);
+
+        tipsDialog = new BottomSheetDialog(this);
+        tipsDialog.setContentView(sheet);
+        tipsDialog.getBehavior().setSkipCollapsed(true);
+        tipsDialog.setOnShowListener(d -> {
+            // Let the sheet's own rounded, ink-edged background show instead of the default surface.
+            View bottomSheet = tipsDialog.findViewById(com.google.android.material.R.id.design_bottom_sheet);
+            if (bottomSheet != null) bottomSheet.setBackgroundResource(android.R.color.transparent);
+        });
+        tipsDialog.show();
+    }
+
+    /** @param sources pairs of (source name string, source URL string) */
+    private void addTip(LinearLayout container, int titleRes, int bodyRes, int... sources) {
+        View tip = LayoutInflater.from(this).inflate(R.layout.item_feeding_tip, container, false);
+        TextView title = tip.findViewById(R.id.tvTipTitle);
+        title.setText(titleRes);
+        ViewCompat.setAccessibilityHeading(title, true);
+        ((TextView) tip.findViewById(R.id.tvTipBody)).setText(bodyRes);
+
+        SpannableStringBuilder links = new SpannableStringBuilder();
+        for (int i = 0; i + 1 < sources.length; i += 2) {
+            if (links.length() > 0) links.append(" · ");
+            int start = links.length();
+            links.append(getString(sources[i]));
+            links.setSpan(new URLSpan(getString(sources[i + 1])), start, links.length(),
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        String prefix = getResources().getQuantityString(R.plurals.feeding_tips_sources, sources.length / 2, "");
+        links.insert(0, prefix);
+        TextView tvSources = tip.findViewById(R.id.tvTipSources);
+        tvSources.setText(links);
+        tvSources.setMovementMethod(LinkMovementMethod.getInstance());
+        container.addView(tip);
     }
 
     /** Edit mode: shows the cat's saved meals instead of the defaults. */
@@ -175,6 +295,16 @@ public class FeedingScheduleActivity extends AppCompatActivity {
         outState.putIntArray(STATE_HOURS, pendingHours);
         outState.putIntArray(STATE_MINUTES, pendingMinutes);
         outState.putStringArray(STATE_PORTIONS, pendingPortions);
+        outState.putBoolean(STATE_TIPS_OPEN, tipsDialog != null && tipsDialog.isShowing());
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (tipsDialog != null) {
+            tipsDialog.dismiss();
+            tipsDialog = null;
+        }
+        super.onDestroy();
     }
 
     /** Copies what the user typed in the current rows into the pending arrays. */
@@ -211,8 +341,9 @@ public class FeedingScheduleActivity extends AppCompatActivity {
             etLabel.setText(i < defaultLabels.length ? defaultLabels[i] : getString(R.string.meal_header, i + 1));
 
             MaterialButton btnTime = rowLayout.findViewById(R.id.btnMealTime);
-            int defaultHour = 8 + i * 4;
-            if (defaultHour > 22) defaultHour = 20;
+            // 08:00, 12:00, 16:00, 20:00, then 22:00 and 06:00 for a 5th and 6th meal, so no two
+            // default meals share a time (the owner can change any of them).
+            int defaultHour = i < 4 ? 8 + i * 4 : (i == 4 ? 22 : 6);
             final MealRowView mealRow = new MealRowView();
             mealRow.etLabel = etLabel;
             mealRow.btnTime = btnTime;
@@ -255,7 +386,7 @@ public class FeedingScheduleActivity extends AppCompatActivity {
         for (MealRowView row : mealRowViews) {
             Double portion = Validators.parseDecimal(row.etPortion.getText() != null ? row.etPortion.getText().toString() : "");
             if (portion == null || !Validators.isValidPortion(portion)) {
-                row.tilPortion.setError(getString(R.string.error_invalid_portion));
+                FormErrors.show(row.tilPortion, getString(R.string.error_invalid_portion));
                 return;
             }
             row.tilPortion.setError(null);

@@ -20,6 +20,11 @@ public class AgeUtils {
         return Math.max(totalMonths, 0);
     }
 
+    /** Age in whole months, from the birthday if known, otherwise from the approximate age. */
+    public static int ageInMonths(Long birthdayMs, int approxYears, int approxMonths) {
+        return totalMonths(birthdayMs, approxYears, approxMonths);
+    }
+
     /**
      * Under 12 months old (the AAHA/AAFP kitten stage), from the birthday if known, otherwise from
      * the approximate age. A cat saved with a birthday keeps an approximate age of 0, so the

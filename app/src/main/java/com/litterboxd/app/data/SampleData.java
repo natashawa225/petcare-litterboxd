@@ -43,15 +43,16 @@ import java.util.Set;
  *  - Mochi  (calico, home for a week, just turned 2 by her exact birthday): two meals; one-off tasks
  *           in every state (overdue microchip check, done blood test, booked booster, kibble with
  *           no date or reminder); weight drifting down from her shelter records; eating less with
- *           repeated vomiting -> a "Worth a vet visit" alert (+ nearby vets) and an inappetence
- *           "For you" card; a calendar with normal and noted days; seven photo diary pages and
- *           two text-only ones.
+ *           repeated vomiting plus straining today -> an "Urgent — contact a vet now" alert and a
+ *           "Worth a vet visit" alert (+ nearby vets) and an inappetence "For you" card; a calendar
+ *           with normal and noted days; seven photo diary pages and two text-only ones.
  *  - Biscuit (brown tabby Maine Coon, indoor/outdoor): two different meal times plus a full care
- *           routine (some done, some to do), weight drifting down, drinking more for 5 days -> a
- *           "Worth watching" alert; grumpy and tired today -> two "For you" reading cards; a
- *           profile photo and five photo diary pages.
- *  - Pip    (ginger kitten): three small meals, an overdue flea treatment, three lively
- *           check-ins, a profile photo and nine photo diary pages from her first weeks.
+ *           routine (some done, some to do), weight drifting down, drinking more for 10 days and
+ *           more litter visits than his 14-day baseline -> two "Worth watching" alerts; grumpy
+ *           and tired today -> two "For you" reading cards; a profile photo and six photo diary
+ *           pages.
+ *  - Pip    (ginger kitten): three small meals, an overdue flea treatment, healthy check-ins
+ *           ("All clear"), a profile photo and nine photo diary pages from her first weeks.
  *
  *
  * Seeded check-ins are timestamped on their own day (see checkin()), so history reads naturally.
@@ -76,49 +77,178 @@ public final class SampleData {
         Cat existingMochi = null;
         Cat existingPip = null;
         Cat existingBiscuit = null;
-        for (Cat c : catDao.getAllCats()) {
+        AppPrefs prefs = new AppPrefs(context);
+        List<Cat> allCats = catDao.getAllCats();
+        Set<Long> knownIds = prefs.getSampleCatIds();
+        boolean legacy = isLegacySampleSet(knownIds, allCats);
+        for (Cat c : allCats) {
             existing.add(c.getName());
+            // Only top up a cat that really is a sample: an owner's own cat called Mochi must
+            // never get the demo history written into it.
+            if (!isSampleCat(c, knownIds, legacy)) continue;
             if ("Mochi".equals(c.getName()) && existingMochi == null) existingMochi = c;
             if ("Pip".equals(c.getName()) && existingPip == null) existingPip = c;
             if ("Biscuit".equals(c.getName()) && existingBiscuit == null) existingBiscuit = c;
         }
 
-        AppPrefs prefs = new AppPrefs(context);
+        DailyCheckinDao checkins = new DailyCheckinDao(db);
+        DiaryDao diary = new DiaryDao(db);
         long now = System.currentTimeMillis();
         long firstAdded = -1L;
         int added = 0;
+        Set<Long> sampleIds = new HashSet<>(knownIds);
+        boolean catsAdded = false;
 
         if (!existing.contains("Mochi")) {
             long id = addMochi(context, db, now);
             if (firstAdded < 0) firstAdded = id;
+            sampleIds.add(id);
+            catsAdded = true;
             added++;
-        } else if (new DiaryDao(db).getEntriesForCat(existingMochi.getId()).isEmpty()) {
-            seedMochiPhotos(context, db, existingMochi.getId(), now);
-            added++;
+        } else if (existingMochi != null) {
+            if (checkins.getCheckinsForCat(existingMochi.getId()).isEmpty()) {
+                seedMochiCheckins(db, existingMochi.getId());
+                added++;
+            }
+            if (diary.getEntriesForCat(existingMochi.getId()).isEmpty()) {
+                seedMochiPhotos(context, db, existingMochi.getId(), now);
+                added++;
+            }
         }
         if (!existing.contains("Biscuit")) {
             long id = addBiscuit(context, db, now);
             if (firstAdded < 0) firstAdded = id;
+            sampleIds.add(id);
+            catsAdded = true;
             added++;
             // Open the demo on Biscuit: his day has "For you" reading, an alert and a full diary.
             prefs.setSelectedCatId(id);
-        } else if (new DiaryDao(db).getEntriesForCat(existingBiscuit.getId()).isEmpty()) {
-            // Biscuit was added before his diary existed: top up his pages (never duplicates them).
-            seedBiscuitPhotos(context, db, existingBiscuit.getId(), now);
-            added++;
+        } else if (existingBiscuit != null) {
+            if (checkins.getCheckinsForCat(existingBiscuit.getId()).isEmpty()) {
+                seedBiscuitCheckins(db, existingBiscuit.getId());
+                added++;
+            }
+            if (diary.getEntriesForCat(existingBiscuit.getId()).isEmpty()) {
+                // Biscuit was added before his diary existed: top up his pages (never duplicates them).
+                seedBiscuitPhotos(context, db, existingBiscuit.getId(), now);
+                added++;
+            }
         }
         if (!existing.contains("Pip")) {
             long id = addPip(context, db, now);
             if (firstAdded < 0) firstAdded = id;
+            sampleIds.add(id);
+            catsAdded = true;
             added++;
-        } else if (new DiaryDao(db).getEntriesForCat(existingPip.getId()).isEmpty()) {
-            // Pip was added before her diary existed: top up her pages (never duplicates them).
-            seedPipPhotos(context, db, existingPip.getId(), now);
-            added++;
+        } else if (existingPip != null) {
+            if (checkins.getCheckinsForCat(existingPip.getId()).isEmpty()) {
+                seedPipCheckins(db, existingPip.getId());
+                added++;
+            }
+            if (diary.getEntriesForCat(existingPip.getId()).isEmpty()) {
+                // Pip was added before her diary existed: top up her pages (never duplicates them).
+                seedPipPhotos(context, db, existingPip.getId(), now);
+                added++;
+            }
         }
 
         if (firstAdded > 0 && prefs.getSelectedCatId() == -1L) prefs.setSelectedCatId(firstAdded);
+        if (catsAdded) prefs.setSampleCats(sampleIds, LocalDate.now().toString());
         if (added > 0) prefs.setOnboardingComplete(true);
+        return added;
+    }
+
+    // ---- Refreshing old sample cats ----
+
+    /** The three sample cats' names; used only for installs from before sample cats were tracked. */
+    static final List<String> SAMPLE_NAMES = Arrays.asList("Mochi", "Biscuit", "Pip");
+
+    /**
+     * True when the sample history was dated from an earlier day than today. Seeded logs are
+     * placed a number of days before the day "Load sample cats" was pressed, while alerts and the
+     * recap look back from today, so after a few days the demo shows nothing. An unknown date
+     * (sample cats from an older build) counts as old.
+     */
+    static boolean isSeededBefore(String seededOn, LocalDate today) {
+        if (seededOn == null || seededOn.isEmpty()) return true;
+        try {
+            return LocalDate.parse(seededOn).isBefore(today);
+        } catch (RuntimeException e) {
+            return true;
+        }
+    }
+
+    /**
+     * Background thread. The sample cats whose history no longer reaches today; empty when the
+     * samples are up to date or not loaded. Cats are matched by the ids recorded when they were
+     * added; only when no ids were recorded (an older build) and all three sample names are
+     * present are they matched by name, so the
+     * owner must confirm the list before {@link #refresh} replaces anything.
+     */
+    public static List<Cat> outdatedSampleCats(Context context) {
+        AppPrefs prefs = new AppPrefs(context);
+        List<Cat> found = new ArrayList<>();
+        if (!isSeededBefore(prefs.getSampleSeededOn(), LocalDate.now())) return found;
+        Set<Long> ids = prefs.getSampleCatIds();
+        List<Cat> cats = new CatDao(LitterboxdDbHelper.getInstance(context)).getAllCats();
+        boolean legacy = isLegacySampleSet(ids, cats);
+        for (Cat cat : cats) {
+            if (isSampleCat(cat, ids, legacy)) found.add(cat);
+        }
+        return found;
+    }
+
+    /**
+     * True for an install from before sample ids were recorded that still holds all three sample
+     * cats. One cat that merely shares a sample name is the owner's own cat, not a sample.
+     */
+    static boolean isLegacySampleSet(Set<Long> recordedIds, List<Cat> cats) {
+        if (!recordedIds.isEmpty()) return false;
+        Set<String> names = new HashSet<>();
+        for (Cat c : cats) names.add(c.getName());
+        return names.containsAll(SAMPLE_NAMES);
+    }
+
+    static boolean isSampleCat(Cat cat, Set<Long> recordedIds, boolean legacy) {
+        if (!recordedIds.isEmpty()) return recordedIds.contains(cat.getId());
+        return legacy && SAMPLE_NAMES.contains(cat.getName());
+    }
+
+    /**
+     * Background thread. Deletes the given sample cats (their reminders, rows and photo files)
+     * and adds them again with history dated from today. Other cats are not touched, and the
+     * selected cat stays selected unless it was one of the samples.
+     */
+    public static int refresh(Context context, List<Cat> sampleCats) {
+        LitterboxdDbHelper db = LitterboxdDbHelper.getInstance(context);
+        CatDao catDao = new CatDao(db);
+        CareTaskDao taskDao = new CareTaskDao(db);
+        DiaryDao diary = new DiaryDao(db);
+        FileStorageHelper files = new FileStorageHelper(context);
+        AppPrefs prefs = new AppPrefs(context);
+        long selected = prefs.getSelectedCatId();
+        boolean keepSelection = true;
+
+        for (Cat cat : sampleCats) {
+            long id = cat.getId();
+            if (id == selected) keepSelection = false;
+            CareReminderScheduler.cancelForCat(context, taskDao, id);
+            List<String> diaryPhotos = diary.getPhotoPathsForCat(id);
+            catDao.deleteCat(id); // check-ins, weights, meals, tasks and diary go too (ON DELETE CASCADE)
+            for (String photo : diaryPhotos) {
+                if (diary.countPhotoReferences(photo) == 0) files.deleteImage(photo);
+            }
+            String photo = cat.getPhotoPath();
+            if (photo != null && photo.startsWith(FileStorageHelper.CAT_PHOTO_PREFIX)) files.deleteImage(photo);
+            prefs.forgetCat(id);
+        }
+        prefs.setSampleCats(new HashSet<>(), "");
+        if (!keepSelection) prefs.setSelectedCatId(-1L);
+
+        int added = load(context);
+        if (keepSelection && selected != -1L && catDao.getCatById(selected) != null) {
+            prefs.setSelectedCatId(selected);
+        }
         return added;
     }
 
@@ -159,21 +289,7 @@ public final class SampleData {
         complete(tasks, bloodTest, now - 5 * DAY); // a one-off in the Done list
         ownerTaskWithoutReminder(tasks, id, "Buy new kibble", "No date, no reminder", now);
 
-        // Settling in well for four days, then eating less for 3 days with repeated vomiting
-        // yesterday -> low_appetite_vomiting ("Worth a vet visit", which supersedes
-        // appetite_less_repeat, so one card), the "vets near you" card, and today's "ate less"
-        // -> the inappetence "For you" reading. Her calendar gets normal and noted days.
-        DailyCheckinDao checkins = new DailyCheckinDao(db);
-        for (int i = 6; i >= 3; i--) {
-            checkin(checkins, id, i, answers("appetite", "normal", "water", "normal",
-                    "litter", "normal", "energy", "normal", "mood", "normal"));
-        }
-        checkin(checkins, id, 2, answers("appetite", "less", "water", "normal",
-                "litter", "normal", "vomiting", "once", "energy", "normal"));
-        checkin(checkins, id, 1, answers("appetite", "less", "water", "normal",
-                "litter", "normal", "vomiting", "repeated", "energy", "normal"));
-        checkin(checkins, id, 0, answers("appetite", "less", "water", "normal",
-                "litter", "normal", "vomiting", "none", "energy", "normal"));
+        seedMochiCheckins(db, id);
 
         // Text-only diary pages (no photo): a milestone with tags and a memory with none.
         DiaryDao diary = new DiaryDao(db);
@@ -188,6 +304,26 @@ public final class SampleData {
 
         seedMochiPhotos(context, db, id, now);
         return id;
+    }
+
+    /**
+     * Settling in well for four days, then eating less for 3 days with repeated vomiting yesterday
+     * and straining / little urine today -> "Urgent — contact a vet now" (urine_blockage_urgent)
+     * plus "Worth a vet visit" (low_appetite_vomiting, superseding appetite_less_repeat).
+     */
+    private static void seedMochiCheckins(LitterboxdDbHelper db, long id) {
+        DailyCheckinDao checkins = new DailyCheckinDao(db);
+        for (int i = 6; i >= 3; i--) {
+            checkin(checkins, id, i, answers("appetite", "normal", "water", "normal",
+                    "litter", "normal", "energy", "normal", "mood", "normal"));
+        }
+        checkin(checkins, id, 2, answers("appetite", "less", "water", "normal",
+                "litter", "normal", "vomiting", "once", "energy", "normal"));
+        checkin(checkins, id, 1, answers("appetite", "less", "water", "normal",
+                "litter", "normal", "vomiting", "repeated", "energy", "normal"));
+        checkin(checkins, id, 0, answers("appetite", "less", "water", "normal",
+                "litter", "straining", "urine_output", "little_or_none",
+                "vomiting", "none", "energy", "normal"));
     }
 
     /**
@@ -257,25 +393,32 @@ public final class SampleData {
         ownerTask(context, tasks, id, context.getString(R.string.default_task_grooming),
                 null, TaskFrequency.MONTHLY, 10, 0, null, now);
 
-        // Drinking more on each of the last 5-10 days -> the "water rising" watch alert.
-        // Today he is also grumpy and low on energy -> two "For you" cards in the Reading Corner
-        // (stress and lethargy), picked by the same check-in rules a real log uses.
-        // History extends back ~6 weeks (42 days) with realistic gaps (~85% logged).
+        seedBiscuitCheckins(db, id);
+
+        seedBiscuitPhotos(context, db, id, now);
+        return id;
+    }
+
+    /**
+     * Drinking more on each of the last 10 days -> "Worth watching" (water_rising_week),
+     * plus more litter visits on 5 of the last 7 days vs 2 of 12 in the prior 14-day baseline
+     * -> "Worth watching" (litter_baseline_double).
+     * Today he is also grumpy and low on energy -> two "For you" cards in the Reading Corner.
+     */
+    private static void seedBiscuitCheckins(LitterboxdDbHelper db, long id) {
         DailyCheckinDao checkins = new DailyCheckinDao(db);
         Set<Integer> skippedDays = new HashSet<>(Arrays.asList(12, 19, 26, 33, 38, 41));
 
         // Days 42 down to 10: mostly normal with occasional isolated grumpy/low-energy days
+        // and 2 "more litter visits" days (18 and 13) in the 14-day baseline window.
         for (int i = 42; i >= 10; i--) {
             if (skippedDays.contains(i)) continue;
             String energy = (i == 15 || i == 28) ? "low" : "normal";
             String mood = (i == 18 || i == 25) ? "grumpy" : "normal";
-            if (i == 21) {
-                // One straining day three weeks ago (urine still passed, back to normal the next
-                // day): shows the red "concern" state on his litter strip. Too old for the
-                // 2-day urine_blockage_urgent rule, so it raises no alert today.
+            if (i == 18 || i == 13) {
                 checkin(checkins, id, i,
                         answers("appetite", "normal", "water", "normal", "urination_more", "no",
-                                "litter", "straining", "urine_output", "some",
+                                "litter", "more", "drinking_more", "no",
                                 "energy", energy, "mood", mood));
                 continue;
             }
@@ -284,27 +427,30 @@ public final class SampleData {
                             "litter", "normal", "energy", energy, "mood", mood));
         }
 
-        // Days 9 down to 5: water rising pattern
-        for (int i = 9; i >= 5; i--) {
+        // Days 9 down to 7: water rising pattern starts
+        for (int i = 9; i >= 7; i--) {
             checkin(checkins, id, i,
                     answers("appetite", "normal", "water", "more", "urination_more", "no",
                             "litter", "normal", "energy", "normal", "mood", "normal"));
         }
 
-        // Days 4 down to 1: existing water "more" pattern
-        for (int i = 4; i >= 1; i--) {
+        // Days 6 down to 2: water rising + 5 "more litter visits" days (baseline comparison alert)
+        for (int i = 6; i >= 2; i--) {
             checkin(checkins, id, i,
                     answers("appetite", "normal", "water", "more", "urination_more", "no",
-                            "litter", "normal", "energy", "normal", "mood", "normal"));
+                            "litter", "more", "drinking_more", "no",
+                            "energy", "normal", "mood", "normal"));
         }
+
+        // Day 1: water "more"
+        checkin(checkins, id, 1,
+                answers("appetite", "normal", "water", "more", "urination_more", "no",
+                        "litter", "normal", "energy", "normal", "mood", "normal"));
 
         // Day 0: today's checkin
         checkin(checkins, id, 0,
                 answers("appetite", "normal", "water", "more", "urination_more", "no", "litter", "normal",
                         "energy", "low", "mood", "grumpy"));
-
-        seedBiscuitPhotos(context, db, id, now);
-        return id;
     }
 
     /**
@@ -365,6 +511,18 @@ public final class SampleData {
                 {"Supper", "18:30", "25"}});
         finishTasks(context, id);
 
+        seedPipCheckins(db, id);
+
+        CareTaskDao tasks = new CareTaskDao(db);
+        long overdueDue = now - 2 * 86_400_000L; // 2 days ago
+        ownerTask(context, tasks, id, "Kitten flea treatment", "Sample overdue treatment",
+                TaskFrequency.ONCE, 10, 0, overdueDue, now);
+
+        seedPipPhotos(context, db, id, now);
+        return id;
+    }
+
+    private static void seedPipCheckins(LitterboxdDbHelper db, long id) {
         DailyCheckinDao checkins = new DailyCheckinDao(db);
         Set<Integer> skippedDays = new HashSet<>(Arrays.asList(5, 11, 17, 23, 29, 34));
         for (int i = 35; i >= 1; i--) {
@@ -374,14 +532,6 @@ public final class SampleData {
                     answers("appetite", "normal", "water", "normal", "litter", "normal",
                             "energy", i % 6 == 0 ? "high" : "normal", "mood", "normal"));
         }
-
-        CareTaskDao tasks = new CareTaskDao(db);
-        long overdueDue = now - 2 * 86_400_000L; // 2 days ago
-        ownerTask(context, tasks, id, "Kitten flea treatment", "Sample overdue treatment",
-                TaskFrequency.ONCE, 10, 0, overdueDue, now);
-
-        seedPipPhotos(context, db, id, now);
-        return id;
     }
 
     /**

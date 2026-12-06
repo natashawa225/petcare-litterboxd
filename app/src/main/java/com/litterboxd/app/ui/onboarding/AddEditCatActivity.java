@@ -41,6 +41,7 @@ import com.litterboxd.app.ui.profile.CatAvatars;
 import com.litterboxd.app.util.AppExecutors;
 import com.litterboxd.app.util.DateFormatUtils;
 import com.litterboxd.app.util.Validators;
+import com.litterboxd.app.util.FormErrors;
 
 import java.io.File;
 import java.util.Calendar;
@@ -328,7 +329,7 @@ public class AddEditCatActivity extends AppCompatActivity {
 
         String name = etCatName.getText() != null ? etCatName.getText().toString().trim() : "";
         if (!Validators.isValidCatName(name)) {
-            tilCatName.setError(getString(R.string.error_select_cat_name));
+            FormErrors.show(tilCatName, getString(R.string.error_select_cat_name));
             return;
         }
         tilCatName.setError(null);
@@ -341,7 +342,7 @@ public class AddEditCatActivity extends AppCompatActivity {
 
         Double weight = Validators.parseDecimal(weightStr);
         if (weight == null || !Validators.isValidWeight(weight)) {
-            tilWeight.setError(getString(R.string.error_invalid_weight));
+            FormErrors.show(tilWeight, getString(R.string.error_invalid_weight));
             return;
         }
         tilWeight.setError(null);

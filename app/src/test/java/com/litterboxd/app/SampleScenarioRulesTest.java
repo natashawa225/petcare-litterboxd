@@ -64,32 +64,33 @@ public class SampleScenarioRulesTest {
     }
 
     @Test
-    public void mochiGetsOneVetVisitAlertAndAnInappetenceReading() throws JSONException {
+    public void mochiGetsUrgentAndVetVisitAlertsAndAnInappetenceReading() throws JSONException {
         LocalDate today = LocalDate.of(2026, 11, 15);
         Map<String, Map<String, List<String>>> byDate = new HashMap<>();
         for (int i = 6; i >= 3; i--) {
             byDate.put(today.minusDays(i).toString(), answers("appetite", "normal", "water", "normal",
                     "litter", "normal", "energy", "normal", "mood", "normal"));
         }
-        // Same answers as SampleData.addMochi().
+        // Same answers as SampleData.seedMochiCheckins().
         byDate.put(today.minusDays(2).toString(), answers("appetite", "less", "water", "normal",
                 "litter", "normal", "vomiting", "once", "energy", "normal"));
         byDate.put(today.minusDays(1).toString(), answers("appetite", "less", "water", "normal",
                 "litter", "normal", "vomiting", "repeated", "energy", "normal"));
         byDate.put(today.toString(), answers("appetite", "less", "water", "normal",
-                "litter", "normal", "vomiting", "none", "energy", "normal"));
+                "litter", "straining", "urine_output", "little_or_none",
+                "vomiting", "none", "energy", "normal"));
 
+        List<HealthAlert> alerts = HealthRuleEvaluator.evaluate(
+                rules, articles, byDate, today, Collections.emptySet());
+        assertEquals(2, alerts.size());
+        assertEquals("urine_blockage_urgent", alerts.get(0).getRule().getId());
+        assertTrue(alerts.get(0).getRule().isUrgent());
+        assertEquals("low_appetite_vomiting", alerts.get(1).getRule().getId());
+        assertTrue(alerts.get(1).getRule().isVetVisit());
+
+        // The more specific vomiting rule supersedes "eating less 3 days": two cards total, not three.
         Set<String> ids = ruleIds(byDate, today);
-        assertTrue(ids.contains("low_appetite_vomiting"));
-        for (HealthRule rule : rules) {
-            if ("low_appetite_vomiting".equals(rule.getId())) assertTrue(rule.isVetVisit());
-        }
-        // The more specific vomiting rule supersedes "eating less 3 days": one card, not two.
-        assertTrue(!ids.contains("appetite_less_repeat"));
-        for (HealthAlert alert : HealthRuleEvaluator.evaluate(rules, articles, byDate, today,
-                Collections.emptySet())) {
-            assertTrue("Mochi's alerts are vet-visit, never urgent", !alert.getRule().isUrgent());
-        }
+        assertFalse(ids.contains("appetite_less_repeat"));
 
         List<HealthArticle> reading = HealthRuleEvaluator.readingsFor(
                 HealthContentParser.parseReadings(json, articles), articles, byDate.get(today.toString()));
@@ -115,7 +116,7 @@ public class SampleScenarioRulesTest {
     }
 
     @Test
-    public void biscuitFullHistoryRecapHasWaterMoreOffAndAlertUnchanged() {
+    public void biscuitFullHistoryRecapHasWaterAndLitterWatchAlerts() {
         LocalDate today = LocalDate.of(2026, 11, 15);
         Map<String, Map<String, List<String>>> byDate = new HashMap<>();
         Set<Integer> skippedDays = new HashSet<>(java.util.Arrays.asList(12, 19, 26, 33, 38, 41));
@@ -124,30 +125,34 @@ public class SampleScenarioRulesTest {
             if (skippedDays.contains(i)) continue;
             String energy = (i == 15 || i == 28) ? "low" : "normal";
             String mood = (i == 18 || i == 25) ? "grumpy" : "normal";
-            byDate.put(today.minusDays(i).toString(), i == 21
+            byDate.put(today.minusDays(i).toString(), (i == 18 || i == 13)
                     ? answers("appetite", "normal", "water", "normal", "urination_more", "no",
-                            "litter", "straining", "urine_output", "some", "energy", energy, "mood", mood)
+                            "litter", "more", "drinking_more", "no", "energy", energy, "mood", mood)
                     : answers("appetite", "normal", "water", "normal", "urination_more", "no",
                             "litter", "normal", "energy", energy, "mood", mood));
         }
-        for (int i = 9; i >= 5; i--) {
+        for (int i = 9; i >= 7; i--) {
             byDate.put(today.minusDays(i).toString(),
                     answers("appetite", "normal", "water", "more", "urination_more", "no",
                             "litter", "normal", "energy", "normal", "mood", "normal"));
         }
-        for (int i = 4; i >= 1; i--) {
+        for (int i = 6; i >= 2; i--) {
             byDate.put(today.minusDays(i).toString(),
                     answers("appetite", "normal", "water", "more", "urination_more", "no",
-                            "litter", "normal", "energy", "normal", "mood", "normal"));
+                            "litter", "more", "drinking_more", "no", "energy", "normal", "mood", "normal"));
         }
+        byDate.put(today.minusDays(1).toString(),
+                answers("appetite", "normal", "water", "more", "urination_more", "no",
+                        "litter", "normal", "energy", "normal", "mood", "normal"));
         byDate.put(today.toString(),
                 answers("appetite", "normal", "water", "more", "urination_more", "no",
                         "litter", "normal", "energy", "low", "mood", "grumpy"));
 
-        // Assert existing alerts: Biscuit only gets water_rising_week, no extra alerts from older history
+        // Assert alerts: Biscuit gets water_rising_week + baseline litter_baseline_double (both watch)
         Set<String> activeIds = ruleIds(byDate, today);
-        assertEquals(1, activeIds.size());
+        assertEquals(2, activeIds.size());
         assertTrue(activeIds.contains("water_rising_week"));
+        assertTrue(activeIds.contains("litter_baseline_double"));
 
         // Weights: 7 weekly points: 6.9 -> 6.5 kg
         List<com.litterboxd.app.health.WeightTrend.Point> weightPoints = new ArrayList<>();
@@ -175,15 +180,13 @@ public class SampleScenarioRulesTest {
         assertNotNull(waterSummary);
         assertEquals(com.litterboxd.app.health.SignalSummary.Comparison.MORE_OFF, waterSummary.getComparison());
 
-        // The straining day three weeks ago shows as a concern on the litter strip and leads the
-        // highlights; the water rise comes next in plain words. The alert itself is not repeated.
         com.litterboxd.app.health.SignalSummary litterSummary = recap30d.getSignals().stream()
                 .filter(s -> "litter".equals(s.getSignalId())).findFirst().orElse(null);
         assertNotNull(litterSummary);
-        assertEquals(1, litterSummary.getConcernCount());
+        assertEquals(com.litterboxd.app.health.SignalSummary.Comparison.MORE_OFF, litterSummary.getComparison());
         List<com.litterboxd.app.health.RecapResult.Highlight> highlights = recap30d.getHighlights();
-        assertEquals("Straining in the litter box on 1 day", highlights.get(0).getText());
-        assertTrue(highlights.get(1).getText().startsWith("Drinking more on "));
+        assertTrue(highlights.stream().anyMatch(h -> h.getText().startsWith("Drinking more on ")));
+        assertTrue(highlights.stream().anyMatch(h -> h.getText().startsWith("More litter visits on ")));
         for (com.litterboxd.app.health.RecapResult.Highlight h : highlights) {
             assertEquals(null, h.getAlertRuleId());
         }

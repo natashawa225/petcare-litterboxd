@@ -6,6 +6,7 @@ import android.content.pm.PackageManager;
 import android.database.sqlite.SQLiteDatabase;
 import android.os.Bundle;
 import android.provider.Settings;
+import android.text.TextUtils;
 import android.view.View;
 import android.widget.ImageView;
 import android.widget.TextView;
@@ -36,6 +37,9 @@ import com.litterboxd.app.ui.nav.BottomNavHelper;
 import com.litterboxd.app.ui.onboarding.AddEditCatActivity;
 import com.litterboxd.app.ui.splash.SplashActivity;
 import com.litterboxd.app.util.AppExecutors;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Profile tab: the person using Litterboxd (not a cat). Shows the owner's avatar and name
@@ -164,17 +168,46 @@ public class OwnerProfileActivity extends AppCompatActivity {
                 .show();
     }
 
-    /** Adds the fictional demo cats (see SampleData); cats already there are skipped. */
+    /**
+     * Adds the fictional demo cats (see SampleData); cats already there are skipped. Sample cats
+     * loaded on an earlier day have history that no longer reaches today, so the owner is offered
+     * a refresh that replaces just those cats.
+     */
     private void loadSampleData() {
         AppExecutors.getInstance().diskIO().execute(() -> {
+            List<Cat> outdated = SampleData.outdatedSampleCats(this);
+            if (!outdated.isEmpty()) {
+                AppExecutors.getInstance().mainThread().execute(() -> {
+                    if (!isFinishing() && !isDestroyed()) showRefreshSampleDialog(outdated);
+                });
+                return;
+            }
             int added = SampleData.load(this);
-            AppExecutors.getInstance().mainThread().execute(() -> {
-                Toast.makeText(this,
-                        added > 0 ? R.string.msg_sample_data_loaded : R.string.msg_sample_data_already_loaded,
-                        Toast.LENGTH_SHORT).show();
-                // The sample load selects Biscuit, so refresh "Manage cats" to name him.
-                if (!isFinishing()) loadSelectedCat();
-            });
+            showSampleResult(added > 0 ? R.string.msg_sample_data_loaded : R.string.msg_sample_data_already_loaded);
+        });
+    }
+
+    private void showRefreshSampleDialog(List<Cat> outdated) {
+        List<String> names = new ArrayList<>();
+        for (Cat cat : outdated) names.add(cat.getName());
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.msg_refresh_sample_title)
+                .setMessage(getString(R.string.msg_refresh_sample_message, TextUtils.join(", ", names)))
+                .setPositiveButton(R.string.btn_refresh_sample, (d, w) ->
+                        AppExecutors.getInstance().diskIO().execute(() -> {
+                            SampleData.refresh(this, outdated);
+                            showSampleResult(R.string.msg_sample_data_refreshed);
+                        }))
+                .setNegativeButton(R.string.btn_cancel, null)
+                .show();
+    }
+
+    /** Main thread: the toast, then "Manage cats" again, since a sample load can select Biscuit. */
+    private void showSampleResult(int messageRes) {
+        AppExecutors.getInstance().mainThread().execute(() -> {
+            if (isFinishing() || isDestroyed()) return;
+            Toast.makeText(this, messageRes, Toast.LENGTH_SHORT).show();
+            loadSelectedCat();
         });
     }
 

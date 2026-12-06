@@ -42,7 +42,9 @@ public class FeedingScheduleDao {
                 null,
                 LitterboxdContract.FeedingScheduleEntry.COLUMN_CAT_ID + " = ?",
                 new String[]{String.valueOf(catId)},
-                null, null, null)) {
+                // Earliest meal first ("HH:mm" sorts as text), whatever order the rows were entered in.
+                null, null, LitterboxdContract.FeedingScheduleEntry.COLUMN_MEAL_TIME + ", "
+                        + LitterboxdContract.FeedingScheduleEntry.COLUMN_ID)) {
             if (cursor != null && cursor.moveToFirst()) {
                 do {
                     FeedingMeal meal = new FeedingMeal();

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- View tag: this field already clears its error when edited (FormErrors). -->
+    <item name="tag_clears_error" type="id" />
+</resources>

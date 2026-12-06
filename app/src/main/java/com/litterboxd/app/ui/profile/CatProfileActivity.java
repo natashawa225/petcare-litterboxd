@@ -54,6 +54,7 @@ import com.litterboxd.app.util.AgeUtils;
 import com.litterboxd.app.util.AppExecutors;
 import com.litterboxd.app.util.DateFormatUtils;
 import com.litterboxd.app.util.Validators;
+import com.litterboxd.app.util.FormErrors;
 
 import java.time.LocalDate;
 import java.util.Calendar;
@@ -266,6 +267,12 @@ public class CatProfileActivity extends AppCompatActivity {
                             });
 
                     latestRecap = health.recap;
+                    // An open "More info" sheet shows the same weight change; keep it in step
+                    // after a weigh-in is deleted from it.
+                    if (weightHistoryDialog != null && weightHistoryDialog.isShowing()) {
+                        View sheetContent = weightHistoryDialog.findViewById(R.id.containerWeightInfo);
+                        if (sheetContent != null) bindWeightInfo((View) sheetContent.getParent());
+                    }
                     if (health.recap != null && health.recap.getWeightInsightText() != null) {
                         tvWeightInsight.setVisibility(View.VISIBLE);
                         tvWeightInsight.setText(health.recap.getWeightInsightText());
@@ -595,6 +602,12 @@ public class CatProfileActivity extends AppCompatActivity {
                     if (rows != null) {
                         populateWeightHistoryRows(rows, remaining);
                     }
+                    TextView subtitle = weightHistoryDialog.findViewById(R.id.tvWeightSheetSubtitle);
+                    if (subtitle != null) {
+                        String name = currentCat != null ? currentCat.getName() : getString(R.string.this_cat);
+                        subtitle.setText(getResources().getQuantityString(
+                                R.plurals.weight_sheet_subtitle, remaining.size(), name, remaining.size()));
+                    }
                     if (remaining.isEmpty()) {
                         weightHistoryDialog.dismiss();
                     }
@@ -704,7 +717,7 @@ public class CatProfileActivity extends AppCompatActivity {
                     String notes = etNotes.getText() != null ? etNotes.getText().toString().trim() : "";
                     Double weight = Validators.parseDecimal(wStr);
                     if (weight == null || !Validators.isValidWeight(weight)) {
-                        tilWeight.setError(getString(R.string.error_invalid_weight));
+                        FormErrors.show(tilWeight, getString(R.string.error_invalid_weight));
                         return;
                     }
                     tilWeight.setError(null);

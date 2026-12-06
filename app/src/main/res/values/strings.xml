@@ -61,6 +61,35 @@
     <string name="onboarding_step_3">Step 3 of 3</string>
     <string name="title_feeding_schedule">Feeding schedule</string>
     <string name="prompt_meals_per_day">Meals per day</string>
+    <!-- Age-aware meal-count note (FeedingGuidance): information only, never a limit. -->
+    <string name="meal_note_young_kitten_few">Kittens under 6 months usually do best with three to four small meals a day. You can still choose what suits your kitten.</string>
+    <string name="meal_note_young_kitten_many">Kittens under 6 months usually do well with three to four small meals a day. More can work too if it suits your kitten.</string>
+    <string name="meal_note_older_kitten_many">Kittens between 6 and 12 months usually do well with two or three meals a day. Smaller, more frequent meals can also suit some kittens.</string>
+    <string name="meal_note_adult_many">Most adult cats do well with two scheduled meals a day. However, smaller, more frequent meals may also work depending on your cat\'s needs.</string>
+    <string name="meal_note_senior_many">Older cats often do well with two to four smaller meals a day. If you\'re unsure what suits yours, your vet can help.</string>
+    <string name="btn_feeding_tips">Feeding schedule tips</string>
+    <string name="feeding_tips_title">Feeding schedule tips</string>
+    <string name="feeding_tips_subtitle">General guidance, not medical advice.</string>
+    <string name="feeding_tip_routine_title">Keep feeding times consistent</string>
+    <string name="feeding_tip_routine_body">Cats are creatures of habit, so regular meal times help. A steady routine also makes changes in appetite easier to notice.</string>
+    <string name="feeding_tip_portions_title">Watch portion sizes</string>
+    <string name="feeding_tip_portions_body">Split your cat\'s daily amount across the meals you choose. Treats should make up no more than about 10% of daily calories.</string>
+    <string name="feeding_tip_food_title">Think about the type of food</string>
+    <string name="feeding_tip_food_body">Wet food spoils within a couple of hours at room temperature, so don\'t leave it out for long. Dry food can be split into smaller meals with a portion-control feeder.</string>
+    <string name="feeding_tip_vet_title">Ask your vet when needed</string>
+    <string name="feeding_tip_vet_body">Cats with diabetes or dental problems may need a feeding plan from their vet. Food left uneaten can also be a sign that something is wrong.</string>
+    <plurals name="feeding_tips_sources">
+        <item quantity="one">Source: %1$s</item>
+        <item quantity="other">Sources: %1$s</item>
+    </plurals>
+    <string name="source_vca" translatable="false">VCA Animal Hospitals</string>
+    <string name="source_cornell" translatable="false">Cornell Feline Health Center</string>
+    <string name="source_hills" translatable="false">Hill\'s Pet Nutrition</string>
+    <string name="source_petsafe" translatable="false">PetSafe</string>
+    <string name="url_vca_feeding" translatable="false">https://vcahospitals.com/know-your-pet/feeding-times-and-frequency-for-cats</string>
+    <string name="url_cornell_feeding" translatable="false">https://www.vet.cornell.edu/departments/cornell-feline-health-center/health-information/feline-health-topics/how-often-should-you-feed-your-cat</string>
+    <string name="url_hills_feeding" translatable="false">https://www.hillspet.com/cat-care/nutrition-feeding/how-much-to-feed-a-cat</string>
+    <string name="url_petsafe_feeding" translatable="false">https://www.petsafe.com/blog/how-often-should-i-feed-my-cat/</string>
     <string name="meal_portion_prefix">Portion (grams)</string>
     <string name="meal_header">Meal %d</string>
     <string name="hint_meal_label">Meal label (e.g. Breakfast)</string>
@@ -185,6 +214,10 @@
     <string name="btn_load_sample_data">Load sample cats</string>
     <string name="msg_sample_data_already_loaded">Sample cats are already loaded.</string>
     <string name="msg_sample_data_loaded">Added the sample cats: Mochi, Biscuit and Pip.</string>
+    <string name="msg_refresh_sample_title">Refresh sample cats?</string>
+    <string name="msg_refresh_sample_message">The sample cats\' logs are from an earlier day, so alerts and the health recap may look empty. Refreshing replaces %1$s with fresh sample data up to today. Anything logged for them is removed. Your other cats stay as they are.</string>
+    <string name="btn_refresh_sample">Refresh</string>
+    <string name="msg_sample_data_refreshed">Sample cats refreshed with data up to today.</string>
     <string name="btn_reset_app">Reset app</string>
     <string name="msg_reset_app_title">Reset app?</string>
     <string name="msg_reset_app_message">This deletes every cat, log and diary entry on this phone. This can\'t be undone.</string>
@@ -373,6 +406,10 @@
     <string name="reading_meta_minutes">%1$s · %2$d min read</string>
     <string name="daily_link_calendar">Calendar</string>
     <string name="daily_link_all_tasks">All tasks</string>
+    <plurals name="cd_weight_chart">
+        <item quantity="one">Weight chart: latest %1$s, %2$d weigh-in. Tap a point to see its date.</item>
+        <item quantity="other">Weight chart: latest %1$s, %2$d weigh-ins. Tap a point to see its date.</item>
+    </plurals>
     <string name="cd_reading_card">%1$s: %2$s, from %3$s. Opens the article.</string>
     <string name="daily_alerts_none">No new patterns from recent logs.</string>
     <plurals name="daily_alerts_count">
