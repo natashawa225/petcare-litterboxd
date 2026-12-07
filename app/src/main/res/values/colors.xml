@@ -24,4 +24,8 @@
     <color name="card_clay">#EED8C8</color>
     <!-- Matches the background of the pet-the-cat clips so the card edges blend in. -->
     <color name="pet_widget_background">#F7F3EC</color>
+    <!-- Signal detail screen -->
+    <color name="signal_dot_off">#E0896C</color>
+    <color name="signal_dot_none">#D8DACE</color>
+    <color name="signal_day_card">#F2F3EC</color>
 </resources>

@@ -681,6 +681,10 @@
     <string name="signal_follow_vomit_repeated">vomited more than once</string>
     <string name="signal_follow_peeing_more">also peeing more</string>
     <string name="signal_detail_reading_title">Related reading</string>
+    <string name="btn_read_article">Read article</string>
+    <string name="signal_detail_source">Source: %1$s</string>
+    <!-- calendar day content description: date, state -->
+    <string name="cd_signal_day">%1$s: %2$s</string>
     <string name="cd_signal_row">%1$s: %2$d of %3$d days normal. %4$s.</string>
     <string name="cd_recap_toggle">Recap time period toggle</string>
     <string name="weight_insight_source">Source: %1$s ›</string>

@@ -12,7 +12,7 @@ Litterboxd does not diagnose. Alerts and tips are general guidance and always po
 | UI | XML layouts, 21 Activities, Material Components (`BottomSheetDialog`, `MaterialButton`, `TextInputLayout`) |
 | Storage | SQLite via `SQLiteOpenHelper` (schema v7, foreign keys with `ON DELETE CASCADE`), `SharedPreferences` for settings, app-private files for photos |
 | Threads | A small `AppExecutors` class (one disk thread, main-thread handler). No coroutines or RxJava |
-| Reminders | `AlarmManager` exact alarms and notifications, rescheduled on boot |
+| Reminders | `AlarmManager` alarms (exact when the permission allows, inexact otherwise) and notifications, rescheduled after a restart, time change or app update |
 | Images | Glide 4.16 (the only third-party runtime library) |
 | Network | `HttpURLConnection` to the AMap (Gaode) Web Service API for the nearby-vets search. All other features work offline |
 | Build | Gradle (Kotlin DSL), Android Gradle Plugin 8.1, compile/target SDK 33, min SDK 26 |
@@ -77,7 +77,7 @@ Sample cats are tracked by the ids recorded when they were added. If one of your
 - **Health recap (cat profile):** 7-day and 30-day views showing days logged, streak, and how often each area was normal compared with the period before. Tap a row for its signal history.
 - **Weight:** add a weigh-in with an optional note and date, see the chart and the change over 4 weeks (with a vet-sourced note when the loss is significant), and delete entries.
 - **Feeding schedule:** meals per day with times and portions. If the number of meals is unusual for the cat's age, a soft note appears; it never blocks saving. **Feeding schedule tips** opens short, sourced guidance (VCA, Cornell, Hill's, PetSafe).
-- **Care tasks:** daily, weekly or monthly tasks with optional reminders, plus ones generated from the feeding schedule. Tick off, edit or delete.
+- **Care tasks:** daily, monthly or one-off tasks with optional reminders, plus ones generated from the feeding schedule. Tick off, edit or delete.
 - **Diary:** memories and milestones with photo, caption, date and tags, a photo album, and filters.
 - **Profile:** owner name and avatar, manage cats (add, edit, delete), notification toggle and sample data.
 

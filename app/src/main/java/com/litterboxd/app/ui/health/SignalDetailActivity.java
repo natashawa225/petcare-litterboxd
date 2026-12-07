@@ -1,21 +1,25 @@
 package com.litterboxd.app.ui.health;
 
+import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
+import androidx.core.view.ViewCompat;
 
-import com.google.android.material.appbar.MaterialToolbar;
+import com.bumptech.glide.Glide;
 import com.google.android.material.button.MaterialButton;
 import com.litterboxd.app.R;
 import com.litterboxd.app.data.dao.CatDao;
 import com.litterboxd.app.data.dao.DailyCheckinDao;
 import com.litterboxd.app.data.db.LitterboxdDbHelper;
+import com.litterboxd.app.data.file.FileStorageHelper;
 import com.litterboxd.app.data.model.Cat;
 import com.litterboxd.app.health.DayState;
 import com.litterboxd.app.health.HealthArticle;
@@ -58,7 +62,11 @@ public class SignalDetailActivity extends AppCompatActivity {
     private String signalLabel = "";
     private Cat cat;
 
-    private MaterialToolbar toolbar;
+    private TextView tvTitle;
+    private ImageView imgCat;
+    private ImageView imgSignalIcon;
+    private TextView tvSelectedDayState;
+    private ImageView imgReadingThumb;
     private TextView tvSubtitle;
     private LinearLayout rowDayOfWeek;
     private LinearLayout gridCalendar;
@@ -87,7 +95,11 @@ public class SignalDetailActivity extends AppCompatActivity {
         if (signalId == null) signalId = "water";
         if (signalLabel == null) signalLabel = "Water";
 
-        toolbar = findViewById(R.id.toolbar);
+        tvTitle = findViewById(R.id.tvSignalTitle);
+        imgCat = findViewById(R.id.imgSignalCat);
+        imgSignalIcon = findViewById(R.id.imgSignalIcon);
+        tvSelectedDayState = findViewById(R.id.tvSelectedDayState);
+        imgReadingThumb = findViewById(R.id.imgReadingThumb);
         tvSubtitle = findViewById(R.id.tvSignalDetailSubtitle);
         rowDayOfWeek = findViewById(R.id.rowDayOfWeek);
         gridCalendar = findViewById(R.id.gridCalendar);
@@ -99,8 +111,10 @@ public class SignalDetailActivity extends AppCompatActivity {
         tvReadingSource = findViewById(R.id.tvReadingSource);
         btnOpenArticle = findViewById(R.id.btnOpenArticle);
 
-        toolbar.setNavigationOnClickListener(v -> finish());
-        toolbar.setTitle(getString(R.string.signal_detail_title, signalLabel));
+        findViewById(R.id.btnBack).setOnClickListener(v -> finish());
+        tvTitle.setText(getString(R.string.signal_detail_title, signalLabel));
+        ViewCompat.setAccessibilityHeading(tvTitle, true);
+        imgSignalIcon.setImageResource(signalIcon(signalId));
 
         loadData();
     }
@@ -137,6 +151,7 @@ public class SignalDetailActivity extends AppCompatActivity {
             AppExecutors.getInstance().mainThread().execute(() -> {
                 if (isFinishing() || isDestroyed()) return;
                 tvSubtitle.setText(getString(R.string.signal_detail_subtitle, catName));
+                if (cat != null) new FileStorageHelper(this).showCatPhoto(imgCat, cat.getPhotoPath());
                 setupCalendarGrid(answers, normalValues, concernPairs);
                 bindReading(articleToOpen);
             });
@@ -152,9 +167,14 @@ public class SignalDetailActivity extends AppCompatActivity {
         String title = CheckInContent.text(this, article.getTitleKey());
         String source = CheckInContent.text(this, article.getSourceKey());
         tvReadingTitle.setText(title);
-        tvReadingSource.setText(getString(R.string.health_alert_source, title, source));
+        tvReadingSource.setText(getString(R.string.signal_detail_source, source));
         btnOpenArticle.setOnClickListener(v ->
                 HealthArticleReaderActivity.start(this, title, article.getUrl()));
+        // Article photo if there is one, otherwise the signal icon underneath shows
+        ((ImageView) findViewById(R.id.imgReadingIcon)).setImageResource(signalIcon(signalId));
+        if (article.getImageUrl() != null && !article.getImageUrl().isEmpty()) {
+            Glide.with(imgReadingThumb).load(article.getImageUrl()).centerCrop().into(imgReadingThumb);
+        }
     }
 
     private void setupCalendarGrid(Map<String, Map<String, List<String>>> answers,
@@ -172,7 +192,7 @@ public class SignalDetailActivity extends AppCompatActivity {
             tv.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
             tv.setGravity(Gravity.CENTER);
             tv.setText(dow);
-            tv.setTextSize(12);
+            tv.setTextSize(14);
             tv.setTextColor(ContextCompat.getColor(this, R.color.text_dark_gray));
             rowDayOfWeek.addView(tv);
         }
@@ -188,7 +208,7 @@ public class SignalDetailActivity extends AppCompatActivity {
             weekRow.setLayoutParams(new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
             weekRow.setOrientation(LinearLayout.HORIZONTAL);
-            weekRow.setPadding(0, (int) (3f * density), 0, (int) (3f * density));
+            weekRow.setPadding(0, (int) (2f * density), 0, (int) (2f * density));
 
             for (int day = 0; day < 7; day++) {
                 LocalDate date = startGrid.plusDays(week * 7 + day);
@@ -201,6 +221,23 @@ public class SignalDetailActivity extends AppCompatActivity {
         if (todayCell != null) todayCell.performClick();
     }
 
+    /** Stored as the cell's tag so it can be restyled on select/deselect. */
+    private static final class CellInfo {
+        final LocalDate date;
+        final DayState state;
+        final boolean isToday;
+        final TextView dayNumber;
+        final View dot;
+
+        CellInfo(LocalDate date, DayState state, boolean isToday, TextView dayNumber, View dot) {
+            this.date = date;
+            this.state = state;
+            this.isToday = isToday;
+            this.dayNumber = dayNumber;
+            this.dot = dot;
+        }
+    }
+
     private View createDayCell(LocalDate date,
                                LocalDate today,
                                Map<String, Map<String, List<String>>> answers,
@@ -208,11 +245,11 @@ public class SignalDetailActivity extends AppCompatActivity {
                                Set<String> concernPairs) {
         float density = getResources().getDisplayMetrics().density;
         LinearLayout cell = new LinearLayout(this);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, (int) (44f * density), 1f);
-        lp.setMargins((int) (2f * density), (int) (2f * density), (int) (2f * density), (int) (2f * density));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, (int) (50f * density), 1f);
+        lp.setMargins((int) (3f * density), (int) (2f * density), (int) (3f * density), (int) (2f * density));
         cell.setLayoutParams(lp);
         cell.setOrientation(LinearLayout.VERTICAL);
-        cell.setGravity(Gravity.CENTER);
+        cell.setPadding(0, (int) (6f * density), 0, (int) (8f * density));
 
         boolean isFuture = date.isAfter(today);
         Map<String, List<String>> dayAnswers = isFuture ? null : answers.get(date.toString());
@@ -220,72 +257,130 @@ public class SignalDetailActivity extends AppCompatActivity {
         DayState state = isFuture ? DayState.NOT_LOGGED
                 : classifyDayForSignal(signalId, dayAnswers, normalValues, concernPairs);
 
-        // Day number
+        // Day number, top left
         TextView tvDayNum = new TextView(this);
         tvDayNum.setText(String.valueOf(date.getDayOfMonth()));
-        tvDayNum.setTextSize(12);
-        tvDayNum.setTextColor(ContextCompat.getColor(this, isFuture ? R.color.text_dark_gray : R.color.ink));
-
-        // State indicator dot
-        View dot = new View(this);
-        int dotSize = (int) (7f * density);
-        LinearLayout.LayoutParams dotLp = new LinearLayout.LayoutParams(dotSize, dotSize);
-        dotLp.topMargin = (int) (2f * density);
-        dot.setLayoutParams(dotLp);
-        dot.setBackground(makeDotDrawable(state, isFuture));
-
+        tvDayNum.setTextSize(14);
+        tvDayNum.setPadding((int) (8f * density), 0, 0, 0);
+        tvDayNum.setLayoutParams(new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, 0, 1f));
         cell.addView(tvDayNum);
+
+        // State dot, bottom centre
+        View dot = new View(this);
+        int dotSize = (int) (8f * density);
+        LinearLayout.LayoutParams dotLp = new LinearLayout.LayoutParams(dotSize, dotSize);
+        dotLp.gravity = Gravity.CENTER_HORIZONTAL;
+        dot.setLayoutParams(dotLp);
         cell.addView(dot);
 
-        // Cell background
-        GradientDrawable bg = new GradientDrawable();
-        bg.setCornerRadius(8f * density);
-        if (date.equals(today)) {
-            bg.setColor(ContextCompat.getColor(this, R.color.card_oat));
-            bg.setStroke((int) (1.5f * density), ContextCompat.getColor(this, R.color.ink));
-        } else {
-            bg.setColor(ContextCompat.getColor(this, R.color.white));
-            bg.setStroke((int) (1f * density), ContextCompat.getColor(this, R.color.surface_card));
-        }
-        cell.setBackground(bg);
-
-        if (date.equals(today)) {
-            cell.setTag(Boolean.TRUE); // today keeps its oat fill and ink border when deselected
-            todayCell = cell;
-        }
-        if (!isFuture) {
-            cell.setClickable(true);
-            cell.setFocusable(true);
-            cell.setOnClickListener(v -> onCellClicked(cell, date, state, dayAnswers));
+        CellInfo info = new CellInfo(date, state, date.equals(today), tvDayNum, dot);
+        cell.setTag(info);
+        if (isFuture) {
+            tvDayNum.setTextColor(ContextCompat.getColor(this, R.color.signal_dot_none));
+            dot.setVisibility(View.INVISIBLE);
+            GradientDrawable bg = new GradientDrawable();
+            bg.setCornerRadius(12f * density);
+            bg.setStroke((int) (1f * density), ContextCompat.getColor(this, R.color.pastel_sage));
+            cell.setBackground(bg);
+            cell.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            return cell;
         }
 
+        styleCell(cell, false);
+        if (info.isToday) todayCell = cell;
+        cell.setClickable(true);
+        cell.setFocusable(true);
+        // e.g. "Thursday, Dec 3: A bit off, Drinking more" for TalkBack
+        cell.setContentDescription(getString(R.string.cd_signal_day,
+                date.format(DISPLAY_DATE_FMT), describeForReader(state, dayAnswers)));
+        cell.setOnClickListener(v -> onCellClicked(cell, date, state, dayAnswers));
         return cell;
     }
 
-    private void onCellClicked(View cell, LocalDate date, DayState state, Map<String, List<String>> dayAnswers) {
+    /** selected = sage fill, today = oat fill, other days = white with light outline */
+    private void styleCell(View cell, boolean selected) {
+        CellInfo info = (CellInfo) cell.getTag();
         float density = getResources().getDisplayMetrics().density;
-
-        if (selectedCellView != null) {
-            // Restore previous cell border
-            GradientDrawable prevBg = (GradientDrawable) selectedCellView.getBackground();
-            boolean wasToday = Boolean.TRUE.equals(selectedCellView.getTag());
-            prevBg.setStroke((int) ((wasToday ? 1.5f : 1f) * density),
-                    ContextCompat.getColor(this, wasToday ? R.color.ink : R.color.surface_card));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(12f * density);
+        if (selected) {
+            bg.setColor(ContextCompat.getColor(this, R.color.sage_primary));
+        } else if (info.isToday) {
+            bg.setColor(ContextCompat.getColor(this, R.color.card_oat));
+        } else {
+            bg.setColor(ContextCompat.getColor(this, R.color.white));
+            bg.setStroke((int) (1f * density), ContextCompat.getColor(this, R.color.pastel_sage));
         }
+        cell.setBackground(bg);
+        info.dayNumber.setTextColor(ContextCompat.getColor(this, selected ? R.color.white : R.color.ink));
+        info.dayNumber.setTypeface(null, info.isToday ? Typeface.BOLD : Typeface.NORMAL);
+        info.dot.setBackground(makeDotDrawable(info.state, selected));
+        cell.setSelected(selected);
+    }
 
+    private void onCellClicked(View cell, LocalDate date, DayState state, Map<String, List<String>> dayAnswers) {
+        if (selectedCellView != null) styleCell(selectedCellView, false);
         selectedCellView = cell;
-        GradientDrawable curBg = (GradientDrawable) cell.getBackground();
-        curBg.setStroke((int) (2.5f * density), ContextCompat.getColor(this, R.color.ink));
+        styleCell(cell, true);
 
-        String dateTitle = date.format(DISPLAY_DATE_FMT);
-        tvSelectedDayTitle.setText(dateTitle);
+        tvSelectedDayTitle.setText(date.format(DISPLAY_DATE_FMT));
+        boolean logged = dayAnswers != null && !dayAnswers.isEmpty()
+                && dayAnswers.get(signalId) != null && !dayAnswers.get(signalId).isEmpty();
+        tvSelectedDayDetail.setText(logged ? describeDay(dayAnswers)
+                : getString(R.string.signal_detail_not_logged_short));
+        tvSelectedDayDetail.setTextColor(ContextCompat.getColor(this, stateTextColour(state)));
 
-        if (dayAnswers == null || dayAnswers.isEmpty()) {
-            tvSelectedDayDetail.setText(getString(R.string.signal_detail_not_logged_short));
-            return;
+        GradientDrawable chip = new GradientDrawable();
+        chip.setCornerRadius(100f * getResources().getDisplayMetrics().density);
+        chip.setColor(ContextCompat.getColor(this, stateChipColour(state)));
+        tvSelectedDayState.setBackground(chip);
+        tvSelectedDayState.setText(stateLabel(state));
+        tvSelectedDayState.setVisibility(logged ? View.VISIBLE : View.GONE);
+    }
+
+    private String describeForReader(DayState state, Map<String, List<String>> dayAnswers) {
+        if (dayAnswers == null || dayAnswers.isEmpty() || state == DayState.NOT_LOGGED) {
+            return getString(R.string.signal_detail_not_logged_short);
         }
+        return stateLabel(state) + ", " + describeDay(dayAnswers);
+    }
 
-        tvSelectedDayDetail.setText(describeDay(dayAnswers));
+    private String stateLabel(DayState state) {
+        switch (state) {
+            case NORMAL: return getString(R.string.recap_legend_normal);
+            case OFF: return getString(R.string.recap_legend_off);
+            case CONCERN: return getString(R.string.recap_legend_concern);
+            default: return getString(R.string.recap_legend_not_logged);
+        }
+    }
+
+    private static int stateTextColour(DayState state) {
+        switch (state) {
+            case NORMAL: return R.color.sage_primary;
+            case OFF: return R.color.muted_pinkish_brown;
+            case CONCERN: return R.color.error_red;
+            default: return R.color.text_dark_gray;
+        }
+    }
+
+    private static int stateChipColour(DayState state) {
+        switch (state) {
+            case NORMAL: return R.color.card_sage;
+            case OFF: return R.color.card_clay;
+            case CONCERN: return R.color.pastel_coral;
+            default: return R.color.surface_card;
+        }
+    }
+
+    private static int signalIcon(String signalId) {
+        switch (signalId) {
+            case "appetite": return R.drawable.ic_signal_appetite;
+            case "litter": return R.drawable.ic_signal_litter;
+            case "energy": return R.drawable.ic_signal_energy;
+            case "mood": return R.drawable.ic_signal_mood;
+            default: return R.drawable.ic_signal_water;
+        }
     }
 
     /** Plain words for one day, e.g. "Drinking more · also peeing more" or "Normal". */
@@ -328,30 +423,32 @@ public class SignalDetailActivity extends AppCompatActivity {
         return null;
     }
 
-    private GradientDrawable makeDotDrawable(DayState state, boolean isFuture) {
+    /** Concern is drawn as a red ring. Dot is white on the selected cell. */
+    private GradientDrawable makeDotDrawable(DayState state, boolean onSelected) {
         float density = getResources().getDisplayMetrics().density;
         GradientDrawable d = new GradientDrawable();
         d.setShape(GradientDrawable.OVAL);
-        if (isFuture) {
-            d.setColor(ContextCompat.getColor(this, android.R.color.transparent));
+        if (onSelected) {
+            d.setColor(ContextCompat.getColor(this, R.color.white));
+            if (state == DayState.CONCERN) {
+                d.setStroke((int) (2f * density), ContextCompat.getColor(this, R.color.error_red));
+            }
             return d;
         }
         switch (state) {
             case NORMAL:
-                d.setColor(ContextCompat.getColor(this, R.color.card_sage));
-                d.setStroke((int) (1.5f * density), ContextCompat.getColor(this, R.color.sage_primary));
+                d.setColor(ContextCompat.getColor(this, R.color.sage_primary));
                 break;
             case OFF:
-                d.setColor(ContextCompat.getColor(this, R.color.card_clay));
-                d.setStroke((int) (1.5f * density), ContextCompat.getColor(this, R.color.muted_pinkish_brown));
+                d.setColor(ContextCompat.getColor(this, R.color.signal_dot_off));
                 break;
             case CONCERN:
-                d.setColor(ContextCompat.getColor(this, R.color.pastel_coral));
-                d.setStroke((int) (1.5f * density), ContextCompat.getColor(this, R.color.error_red));
+                d.setColor(ContextCompat.getColor(this, R.color.white));
+                d.setStroke((int) (2f * density), ContextCompat.getColor(this, R.color.error_red));
                 break;
             case NOT_LOGGED:
             default:
-                d.setColor(ContextCompat.getColor(this, R.color.surface_card));
+                d.setColor(ContextCompat.getColor(this, R.color.signal_dot_none));
                 break;
         }
         return d;

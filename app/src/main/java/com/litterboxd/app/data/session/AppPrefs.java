@@ -206,10 +206,15 @@ public class AppPrefs {
 
     /** Drops the per-cat settings of a cat that no longer exists. */
     public void forgetCat(long catId) {
+        java.util.Set<String> sampleIds = new java.util.HashSet<>();
+        for (Long id : getSampleCatIds()) {
+            if (id != catId) sampleIds.add(String.valueOf(id));
+        }
         prefs.edit()
                 .remove(KEY_DISMISSED_ALERTS_PREFIX + catId)
                 .remove(KEY_CARE_TASKS_SEEDED_PREFIX + catId)
                 .remove(KEY_CARE_TASKS_PREPARED_PREFIX + catId)
+                .putString(KEY_SAMPLE_CAT_IDS, joinIds(sampleIds))
                 .apply();
     }
 

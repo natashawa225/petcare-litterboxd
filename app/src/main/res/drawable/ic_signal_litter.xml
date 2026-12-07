@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Litter tray. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M3,9h18v2h-1.2l-1.3,8.2C18.35,20.25 17.45,21 16.4,21H7.6c-1.05,0 -1.95,-0.75 -2.1,-1.8L4.2,11H3V9zM8,5.5a1.5,1.5 0,1 1,3 0a1.5,1.5 0,1 1,-3 0zM13,4.5a1.5,1.5 0,1 1,3 0a1.5,1.5 0,1 1,-3 0zM15.5,7.5a1,1 0,1 1,2 0a1,1 0,1 1,-2 0zM6.5,7.5a1,1 0,1 1,2 0a1,1 0,1 1,-2 0z" />
+</vector>

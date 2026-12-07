@@ -758,6 +758,7 @@ public class CatProfileActivity extends AppCompatActivity {
                         CareReminderScheduler.cancelForCat(this, careTaskDao, catId);
                         List<String> diaryPhotos = diaryDao.getPhotoPathsForCat(catId);
                         catDao.deleteCat(catId); // weight logs, meals, care tasks and diary entries go too (ON DELETE CASCADE)
+                        appPrefs.forgetCat(catId); // clear its saved prefs as well
                         // The cascade removes the diary rows, not their photo files.
                         for (String photo : diaryPhotos) {
                             if (diaryDao.countPhotoReferences(photo) == 0) fileStorageHelper.deleteImage(photo);
